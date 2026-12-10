@@ -1,0 +1,348 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SafeSweep — Unused-asset auditing for Unity that proves its work</title>
+<meta name="description" content="SafeSweep finds assets your Unity project no longer uses, shows you the evidence, and never deletes anything. Quarantine instead of deletion, with an exact, verified restore.">
+<style>
+  :root{
+    --bg:#0d1117; --panel:#161b22; --panel-2:#1c2330; --line:#2a3240;
+    --ink:#e6edf3; --ink-dim:#9aa7b4; --ink-faint:#6e7b8a;
+    --accent:#4fc08d; --accent-dim:#2f7a5a; --warn:#d9a33a; --danger:#e05c5c;
+    --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;
+    --sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.65 var(--sans);-webkit-font-smoothing:antialiased}
+  a{color:var(--accent);text-decoration:none}
+  a:hover{text-decoration:underline}
+  .wrap{max-width:860px;margin:0 auto;padding:0 24px}
+  h1,h2,h3{line-height:1.25;margin:0}
+  code,kbd{font-family:var(--mono);font-size:.9em}
+
+  /* header */
+  header{border-bottom:1px solid var(--line);padding:18px 0;position:sticky;top:0;background:rgba(13,17,23,.9);backdrop-filter:blur(8px);z-index:10}
+  .bar{display:flex;align-items:center;gap:14px}
+  .logo{display:flex;align-items:center;gap:10px;font-weight:650;letter-spacing:-.01em}
+  .mark{width:22px;height:22px;flex:0 0 22px}
+  .bar nav{margin-left:auto;display:flex;gap:20px;font-size:14px}
+  .bar nav a{color:var(--ink-dim)}
+
+  /* hero */
+  .hero{padding:72px 0 56px;border-bottom:1px solid var(--line)}
+  .eyebrow{font:600 12px/1 var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--accent);margin-bottom:18px}
+  .hero h1{font-size:clamp(30px,5vw,46px);letter-spacing:-.02em;font-weight:680}
+  .hero p.lede{font-size:19px;color:var(--ink-dim);margin:18px 0 0;max-width:60ch}
+  .cta{display:flex;flex-wrap:wrap;gap:12px;margin-top:32px;align-items:center}
+  .btn{display:inline-block;padding:11px 20px;border-radius:7px;font-weight:600;font-size:15px;border:1px solid transparent}
+  .btn-primary{background:var(--accent);color:#06281c}
+  .btn-primary:hover{background:#5fd49c;text-decoration:none}
+  .btn-ghost{border-color:var(--line);color:var(--ink)}
+  .btn-ghost:hover{border-color:var(--ink-faint);text-decoration:none}
+  .price{font-size:13px;color:var(--ink-faint)}
+
+  /* sections */
+  section{padding:56px 0;border-bottom:1px solid var(--line)}
+  section h2{font-size:25px;letter-spacing:-.015em}
+  section > .wrap > p{color:var(--ink-dim);max-width:68ch}
+  .kicker{font:600 12px/1 var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--ink-faint);margin-bottom:12px}
+
+  /* guarantees */
+  .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px;margin-top:28px}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:20px}
+  .card h3{font-size:16px;margin-bottom:8px;display:flex;align-items:center;gap:9px}
+  .card p{margin:0;color:var(--ink-dim);font-size:14.5px}
+  .dot{width:7px;height:7px;border-radius:50%;background:var(--accent);flex:0 0 7px}
+
+  /* verdict table */
+  table{width:100%;border-collapse:collapse;margin-top:24px;font-size:14.5px}
+  th,td{text-align:left;padding:12px 14px;border-bottom:1px solid var(--line);vertical-align:top}
+  th{font:600 12px/1.4 var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--ink-faint)}
+  td:first-child{white-space:nowrap;font-weight:600}
+  .v-used{color:var(--accent)}
+  .v-unused{color:var(--warn)}
+  .v-unc{color:var(--ink-dim)}
+  .no{color:var(--accent);font-weight:600}
+
+  /* terminal */
+  .term{background:#0a0e14;border:1px solid var(--line);border-radius:10px;margin-top:26px;overflow:hidden}
+  .term-bar{display:flex;align-items:center;gap:7px;padding:10px 14px;border-bottom:1px solid var(--line);background:var(--panel)}
+  .term-bar i{width:11px;height:11px;border-radius:50%;background:#2a3240;display:block}
+  .term-bar span{margin-left:8px;font:12px var(--mono);color:var(--ink-faint)}
+  pre{margin:0;padding:18px;overflow-x:auto;font-family:var(--mono);font-size:13px;line-height:1.7;color:var(--ink-dim)}
+  pre b{color:var(--ink);font-weight:600}
+  .c-g{color:var(--accent)}
+  .c-y{color:var(--warn)}
+  .c-f{color:var(--ink-faint)}
+
+  /* lists */
+  ul.plain{list-style:none;padding:0;margin:22px 0 0;display:grid;gap:11px}
+  ul.plain li{padding-left:26px;position:relative;color:var(--ink-dim);font-size:15px}
+  ul.plain li::before{content:"";position:absolute;left:6px;top:.62em;width:7px;height:7px;border-radius:50%;background:var(--accent-dim)}
+  ul.plain li b{color:var(--ink);font-weight:600}
+
+  /* honesty box */
+  .honest{background:var(--panel-2);border:1px solid var(--line);border-left:3px solid var(--warn);border-radius:8px;padding:22px 24px;margin-top:26px}
+  .honest h3{font-size:16px;margin-bottom:12px}
+  .honest ul{margin:0;padding-left:20px;color:var(--ink-dim);font-size:14.5px}
+  .honest li{margin:7px 0}
+
+  /* faq */
+  details{border-bottom:1px solid var(--line);padding:16px 0}
+  summary{cursor:pointer;font-weight:600;font-size:15.5px;list-style:none;display:flex;align-items:center;gap:10px}
+  summary::-webkit-details-marker{display:none}
+  summary::before{content:"+";color:var(--accent);font-family:var(--mono);font-weight:700;flex:0 0 12px}
+  details[open] summary::before{content:"\2212"}
+  details p{color:var(--ink-dim);margin:12px 0 0 22px;font-size:14.5px;max-width:66ch}
+
+  footer{padding:40px 0 60px;color:var(--ink-faint);font-size:13.5px}
+  footer a{color:var(--ink-dim)}
+  .foot-row{display:flex;flex-wrap:wrap;gap:18px;align-items:center}
+  .foot-row nav{margin-left:auto;display:flex;gap:18px}
+  @media(max-width:620px){.bar nav{display:none}.hero{padding:52px 0 40px}}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="wrap bar">
+    <div class="logo">
+      <svg class="mark" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <path d="M12 2.5 20.5 6v6.2c0 5-3.6 8.3-8.5 9.3-4.9-1-8.5-4.3-8.5-9.3V6L12 2.5Z" stroke="#4fc08d" stroke-width="1.7" stroke-linejoin="round"/>
+        <path d="m8.3 12.1 2.7 2.7 4.8-5.2" stroke="#4fc08d" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+      SafeSweep
+    </div>
+    <nav>
+      <a href="#how">How it works</a>
+      <a href="#verdicts">Verdicts</a>
+      <a href="#ci">CI</a>
+      <a href="#faq">FAQ</a>
+    </nav>
+  </div>
+</header>
+
+<div class="hero">
+  <div class="wrap">
+    <div class="eyebrow">Unity Editor tool · 2019.4+</div>
+    <h1>Clean up your Unity project without the fear.</h1>
+    <p class="lede">
+      SafeSweep finds the assets your project no longer uses, shows you <em>why</em> it
+      reached every conclusion, and never deletes a single file. If it cannot prove an
+      asset is unused, it refuses to touch it.
+    </p>
+    <div class="cta">
+      <a class="btn btn-primary" href="#" data-asset-store-link>Get it on the Unity Asset Store</a>
+      <a class="btn btn-ghost" href="#how">See how it works</a>
+    </div>
+    <p class="price">One-time purchase · No subscription · No account, no server, nothing phones home</p>
+  </div>
+</div>
+
+<section id="problem">
+  <div class="wrap">
+    <div class="kicker">The problem</div>
+    <h2>Cleanup tools have a trust problem.</h2>
+    <p style="margin-top:14px">
+      Every Unity developer has a folder of assets they suspect are dead, and nobody
+      dares touch it. That caution is earned: a dependency graph alone cannot see an
+      asset loaded with <code>Resources.Load("Enemies/Goblin")</code>, a shader found
+      via <code>Shader.Find</code>, or a render-pipeline asset wired up only in
+      Project Settings. A tool that treats "I found no reference" as "this is garbage"
+      will eventually delete something that was in use.
+    </p>
+    <p style="margin-top:14px">
+      The hard part of this problem is not finding unreferenced files. It is being
+      <strong>right</strong>, and being recoverable when you are not.
+    </p>
+  </div>
+</section>
+
+<section id="how">
+  <div class="wrap">
+    <div class="kicker">How it works</div>
+    <h2>Three guarantees, built into the design.</h2>
+    <div class="cards">
+      <div class="card">
+        <h3><span class="dot"></span>Nothing is ever deleted</h3>
+        <p>Unused assets are <em>moved</em> out of <code>Assets/</code> into a quarantine folder, together with their <code>.meta</code> files. SafeSweep has no delete path. You empty the folder yourself, when you are ready.</p>
+      </div>
+      <div class="card">
+        <h3><span class="dot"></span>Restore is exact, or it doesn't run</h3>
+        <p>Restoring checks every file first, content hash included, and moves nothing unless all checks pass. There is no half-restored state. Because <code>.meta</code> files travel along, GUIDs survive and every existing reference is re-established.</p>
+      </div>
+      <div class="card">
+        <h3><span class="dot"></span>Doubt always wins</h3>
+        <p>Assets SafeSweep cannot prove are unused are reported as <strong>Uncertain</strong>, with the specific reason, and left alone. The safe answer is never hidden behind a setting.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="verdicts">
+  <div class="wrap">
+    <div class="kicker">Evidence, not assertions</div>
+    <h2>Every asset gets a verdict and a reason.</h2>
+    <table>
+      <thead><tr><th>Verdict</th><th>Meaning</th><th>Will SafeSweep move it?</th></tr></thead>
+      <tbody>
+        <tr>
+          <td class="v-used">Used</td>
+          <td>Proven reachable from a root. The window shows the full reference chain that keeps it alive.</td>
+          <td class="no">Never</td>
+        </tr>
+        <tr>
+          <td class="v-unused">Unused</td>
+          <td>Not reachable from any root, and no rule raised a doubt.</td>
+          <td>Only what you tick</td>
+        </tr>
+        <tr>
+          <td class="v-unc">Uncertain</td>
+          <td>Not reachable, but something prevents proving removal is safe — a matching string literal in your C#, an unreadable file, an asset type it refuses to guess about.</td>
+          <td class="no">Never</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <p style="margin-top:30px">Click any asset and SafeSweep shows its working:</p>
+
+    <div class="term">
+      <div class="term-bar"><i></i><i></i><i></i><span>Evidence</span></div>
+<pre><b>Assets/Art/Hero_Albedo.png</b> is kept because:
+  Assets/Scenes/Main.unity          <span class="c-f">(scene enabled in Build Settings)</span>
+    <span class="c-g">↳</span> Assets/Prefabs/Hero.prefab
+      <span class="c-g">↳</span> Assets/Art/Hero.mat
+        <span class="c-g">↳</span> Assets/Art/Hero_Albedo.png
+
+<b>Assets/Shaders/Water_v3.shader</b>: <span class="c-y">Uncertain</span>
+  - Shader declares the name 'Custom/Ocean/Water', which appears in a
+    C# string literal (Shader.Find).</pre>
+    </div>
+
+    <p style="margin-top:30px">
+      Note the second case. The file is called <code>Water_v3.shader</code>, but
+      <code>Shader.Find</code> takes the shader's <em>declared</em> name. SafeSweep
+      matches on the declared name, so renaming the file never costs you the shader.
+    </p>
+  </div>
+</section>
+
+<section id="knows">
+  <div class="wrap">
+    <div class="kicker">What it already knows about</div>
+    <h2>The cases that catch other tools out.</h2>
+    <ul class="plain">
+      <li><b>Build Settings scenes</b> — enabled entries are roots. Disabled ones are not, so a scene you removed from the build can still be found.</li>
+      <li><b>Project Settings references</b> — URP/HDRP pipeline and renderer assets, quality tiers, input maps, icons and splash images are referenced from nowhere inside <code>Assets/</code>. They stay alive, and the chain below them does too.</li>
+      <li><b>Dynamic loads</b> — your C# string literals are scanned, with identifier-boundary matching, so <code>"Heroic deeds"</code> does not protect <code>Hero.png</code>, and a <em>commented-out</em> load does not protect anything.</li>
+      <li><b>Resources &amp; StreamingAssets</b> — always roots, because Unity ships them whether referenced or not.</li>
+      <li><b>AssetBundles &amp; Addressables</b> — bundle assignments and Addressables groups are honoured.</li>
+      <li><b>Scripts</b> — code references code with no serialized link, so a <code>.cs</code> file can never be proven dead. SafeSweep never offers one.</li>
+      <li><b>Importer-level references</b> — a model's material remapping lives in the <code>.meta</code>, not the asset. Those count.</li>
+      <li><b>Plug-ins and build files</b> — <code>Plugins</code>, assembly definitions, <code>link.xml</code>, Gradle templates and manifests are left alone.</li>
+      <li><b>Binary serialization</b> — if references genuinely cannot be read, SafeSweep reports <strong>degraded confidence</strong> and offers nothing, rather than declaring your whole project unused.</li>
+      <li><b>Also finds</b> — broken references pointing at GUIDs nothing provides, and orphaned <code>.meta</code> files.</li>
+    </ul>
+  </div>
+</section>
+
+<section id="ci">
+  <div class="wrap">
+    <div class="kicker">Automation</div>
+    <h2>Gate a pull request on it.</h2>
+    <p>SafeSweep runs in batch mode, writes a JSON or Markdown report, and sets an exit code.</p>
+    <div class="term">
+      <div class="term-bar"><i></i><i></i><i></i><span>ci.sh</span></div>
+<pre>Unity -batchmode -quit -projectPath . \
+      -executeMethod SafeSweep.Editor.SafeSweepBatch.Audit \
+      -safesweepJson audit.json \
+      -safesweepFailOn missing-references
+
+<span class="c-f"># exit 0 clean · 1 gated findings · 2 degraded confidence · 3 error</span></pre>
+    </div>
+    <p style="margin-top:22px">
+      A common setup: fail the build on <strong>broken references</strong>, and merely
+      report unused assets so the list stays visible without blocking anyone.
+    </p>
+  </div>
+</section>
+
+<section id="honesty">
+  <div class="wrap">
+    <div class="kicker">Straight answers</div>
+    <h2>What SafeSweep will not do.</h2>
+    <p>You are deciding whether to trust this tool with your project, so here are its limits before you buy, not after.</p>
+    <div class="honest">
+      <h3>It probably will not shrink your build</h3>
+      <ul>
+        <li>Unity does not ship assets nothing references. The exceptions are <code>Resources</code> and <code>StreamingAssets</code>, which ship regardless — SafeSweep lists those as roots, which is a useful prompt to audit them.</li>
+        <li>What you actually gain is a <strong>smaller repository</strong>, <strong>faster imports and editor startup</strong>, and a project you can navigate.</li>
+        <li>For a smaller build, fix texture compression and audio import settings on the assets that <em>do</em> ship. Any honest tool will tell you the same.</li>
+      </ul>
+      <h3 style="margin-top:18px">It is not a dead-code tool</h3>
+      <ul>
+        <li>Scripts are never offered for removal, because reachability cannot prove a script is dead.</li>
+        <li>Asset keys assembled at runtime, reflection and <code>Type.GetType</code> are outside static analysis. Protected-path globs exist for exactly these cases.</li>
+        <li>It reasons about <code>Assets/</code> and never modifies anything in <code>Packages/</code>.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section id="faq">
+  <div class="wrap">
+    <div class="kicker">FAQ</div>
+    <h2>Questions worth asking.</h2>
+
+    <details open>
+      <summary>What happens if it gets something wrong?</summary>
+      <p>Open the Restore tab and press Restore. Every file returns to its original path with its original GUID, so references re-establish themselves. The restore verifies content hashes first and refuses to run at all if anything looks wrong, so you never end up half-recovered. And you never need the tool: the quarantine folder mirrors your project structure, and the manifest lists every original path, so dragging folders back by hand works too.</p>
+    </details>
+
+    <details>
+      <summary>Will it delete my scenes, prefabs or lightmaps?</summary>
+      <p>It has no delete path at all. Beyond that: scenes enabled in Build Settings are roots, and everything reachable from them — prefabs, materials, textures, lightmaps — is proven used and shown with its reference chain. A scene is only ever flagged if it is both absent from the build and unreferenced, and even then only if its name appears nowhere in your C#.</p>
+    </details>
+
+    <details>
+      <summary>Does it work with URP or HDRP?</summary>
+      <p>Yes, and this case gets explicit treatment. A render-pipeline asset is referenced from Project Settings and from nowhere inside <code>Assets/</code>, which is precisely the pattern a naive dependency graph mistakes for garbage. SafeSweep treats anything referenced from Project Settings as a root, and follows the chain beneath it, so renderers, feature assets and the textures they use all stay.</p>
+    </details>
+
+    <details>
+      <summary>How slow is it on a large project?</summary>
+      <p>Reference lookups are cached per asset, scanning is single-pass, and the window reports progress rather than freezing. Scanning is read-only, so you can run it whenever you like without committing to anything.</p>
+    </details>
+
+    <details>
+      <summary>Does it add anything to my build?</summary>
+      <p>No. It is editor-only, so nothing compiles into your player. There is no runtime component, no network access, no analytics and no third-party dependency — which also means no licence files to worry about.</p>
+    </details>
+
+    <details>
+      <summary>Which Unity versions are supported?</summary>
+      <p>Unity 2019.4 and newer. The engine is written against C# 7.3 and netstandard2.0 deliberately, so compatibility is a compile-time property rather than a hopeful claim.</p>
+    </details>
+
+    <details>
+      <summary>I found a false positive. What now?</summary>
+      <p>Please report it, with the asset path and what actually references it. A false positive is the most serious kind of bug this tool can have, and it is treated as a priority defect rather than an edge case. In the meantime, a protected-path glob pins the asset immediately.</p>
+    </details>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap foot-row">
+    <div>SafeSweep — an editor tool for Unity.</div>
+    <nav>
+      <a href="#how">How it works</a>
+      <a href="#faq">FAQ</a>
+      <a href="#" data-asset-store-link>Asset Store</a>
+    </nav>
+  </div>
+</footer>
+
+</body>
+</html>

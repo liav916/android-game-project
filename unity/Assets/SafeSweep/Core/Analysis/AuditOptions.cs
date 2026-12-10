@@ -1,4 +1,6 @@
+using System;
 using System.Collections.Generic;
+using SafeSweep.Core.Abstractions;
 
 namespace SafeSweep.Core.Analysis
 {
@@ -26,5 +28,18 @@ namespace SafeSweep.Core.Analysis
 
         /// <summary>Folder, at the project root and therefore outside Assets, that receives quarantined files.</summary>
         public string QuarantineFolderName { get; set; }
+
+        /// <summary>
+        /// Optional progress sink: (phase description, 0..1). The Editor uses this to
+        /// drive a cancellable progress bar, since a large project takes real time and
+        /// a frozen window is itself a reported complaint about competing tools.
+        /// </summary>
+        public Action<string, float> Progress { get; set; }
+
+        /// <summary>
+        /// Optional authoritative reference source. The Unity Editor supplies one
+        /// backed by AssetDatabase; CI runs leave it null and use text scanning.
+        /// </summary>
+        public IDependencyOracle DependencyOracle { get; set; }
     }
 }

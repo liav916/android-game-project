@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Type-checks the Unity editor layer without a Unity installation.
+
+    It compiles the real, shippable editor sources against stub declarations of
+    Unity's API, at the same LangVersion Unity 2019.4 supports. A green build here
+    does not prove the UI looks right, but it does prove the code compiles and that
+    every Unity member referenced exists with the signature used - which is the
+    single most common Asset Store rejection cause.
+  -->
+  <PropertyGroup>
+    <TargetFramework>netstandard2.0</TargetFramework>
+    <LangVersion>7.3</LangVersion>
+    <AssemblyName>SafeSweep.UnityCompileCheck</AssemblyName>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <NoWarn>CS0067;CS0414;CS0649</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="Stubs/**/*.cs" />
+    <Compile Include="../../unity/Assets/SafeSweep/Core/**/*.cs" />
+    <Compile Include="../../unity/Assets/SafeSweep/Editor/**/*.cs" />
+  </ItemGroup>
+
+</Project>

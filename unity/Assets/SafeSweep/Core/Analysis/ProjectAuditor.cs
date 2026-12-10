@@ -26,9 +26,14 @@ namespace SafeSweep.Core.Analysis
             if (options == null) options = new AuditOptions();
 
             var result = new AuditResult();
+            Report(options, "Reading project settings", 0.02f);
             ProjectSettingsFacts settings = ProjectSettingsReader.Read(fs);
 
-            bool binarySerialization = settings.SerializationMode == SerializationMode.ForceBinary;
+            bool authoritative = options.DependencyOracle != null && options.DependencyOracle.IsAuthoritative;
+
+            // An authoritative oracle reads binary assets too, so serialization mode
+            // stops being a threat to correctness.
+            bool binarySerialization = !authoritative && settings.SerializationMode == SerializationMode.ForceBinary;
             if (binarySerialization)
             {
                 result.Confidence = AuditConfidence.Degraded;
@@ -47,6 +52,8 @@ namespace SafeSweep.Core.Analysis
             var code = new CodeFacts();
             var shaderNames = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             var unparseable = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            Report(options, "Indexing assets", 0.08f);
 
             foreach (string path in fs.EnumerateFiles(AssetsFolder))
             {
@@ -90,6 +97,7 @@ namespace SafeSweep.Core.Analysis
             }
 
             // ---- Pass 2: index GUIDs that live outside Assets -------------------
+            Report(options, "Indexing packages", 0.30f);
             var externalGuids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             IndexExternalGuids(fs, PackagesFolder, externalGuids);
 
@@ -104,8 +112,15 @@ namespace SafeSweep.Core.Analysis
             var graph = new ReferenceGraph();
             var outgoing = new Dictionary<string, HashSet<string>>(StringComparer.OrdinalIgnoreCase);
 
+            int scanned = 0;
             foreach (AssetRecord record in records)
             {
+                if ((++scanned & 0x3F) == 0 || scanned == records.Count)
+                {
+                    Report(options, "Resolving references (" + scanned + "/" + records.Count + ")",
+                           0.40f + 0.40f * (records.Count == 0 ? 1f : (float)scanned / records.Count));
+                }
+
                 if (record.Guid == null) continue;
                 graph.AddNode(record.Guid);
 
@@ -115,6 +130,18 @@ namespace SafeSweep.Core.Analysis
                 if (metaByPath.TryGetValue(record.Path, out meta))
                 {
                     foreach (string g in meta.ReferencedGuids) refs.Add(g);
+                }
+
+                if (options.DependencyOracle != null)
+                {
+                    IEnumerable<string> oracleRefs = options.DependencyOracle.GetReferencedGuids(record.Path);
+                    if (oracleRefs != null)
+                    {
+                        foreach (string g in oracleRefs)
+                        {
+                            if (!string.IsNullOrEmpty(g)) refs.Add(g.ToLowerInvariant());
+                        }
+                    }
                 }
 
                 if (AssetFileTypes.CanContainReferences(record.Path))
@@ -127,10 +154,13 @@ namespace SafeSweep.Core.Analysis
                     {
                         if (AssetFileTypes.IsYamlSerialized(record.Path) && !AssetFileTypes.LooksLikeUnityYaml(text))
                         {
-                            unparseable.Add(record.Path);
-                            if (AssetFileTypes.IsScene(record.Path) || record.Path.EndsWith(".prefab", StringComparison.OrdinalIgnoreCase))
+                            if (!authoritative)
                             {
-                                result.Confidence = AuditConfidence.Degraded;
+                                unparseable.Add(record.Path);
+                                if (AssetFileTypes.IsScene(record.Path) || record.Path.EndsWith(".prefab", StringComparison.OrdinalIgnoreCase))
+                                {
+                                    result.Confidence = AuditConfidence.Degraded;
+                                }
                             }
                         }
                         else
@@ -166,6 +196,7 @@ namespace SafeSweep.Core.Analysis
             }
 
             // ---- Pass 5: reachability and classification ------------------------
+            Report(options, "Computing reachability", 0.85f);
             ReferenceGraph.Reachability reach = graph.ComputeReachability();
 
             foreach (AssetRecord record in records)
@@ -231,8 +262,15 @@ namespace SafeSweep.Core.Analysis
                 }
             }
 
+            Report(options, "Done", 1f);
             result.Assets.AddRange(records);
             return result;
+        }
+
+        private static void Report(AuditOptions options, string phase, float progress)
+        {
+            if (options == null || options.Progress == null) return;
+            options.Progress(phase, progress);
         }
 
         private static RootKind ResolveRoot(

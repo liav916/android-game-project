@@ -1,18 +1,23 @@
-# .NET build output
-bin/
-obj/
+# ---- .NET build output (the dotnet/ harness) ----
+dotnet/**/bin/
+dotnet/**/obj/
 *.user
 
-# Unity
-[Ll]ibrary/
-[Tt]emp/
-[Oo]bj/
-[Bb]uild/
-[Ll]ogs/
-[Mm]emoryCaptures/
-*.csproj
-*.sln
-!build/**/*.csproj
+# ---- Unity-generated, scoped to the Unity project so it cannot swallow our own folders ----
+unity/[Ll]ibrary/
+unity/[Tt]emp/
+unity/[Oo]bj/
+unity/[Bb]uild/
+unity/[Bb]uilds/
+unity/[Ll]ogs/
+unity/[Uu]serSettings/
+unity/[Mm]emoryCaptures/
+unity/*.csproj
+unity/*.sln
 
-# SafeSweep runtime output
+# ---- SafeSweep runtime output: never commit a quarantine ----
 SafeSweep_Quarantine/
+
+# ---- OS noise ----
+.DS_Store
+Thumbs.db

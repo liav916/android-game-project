@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    The canonical source for the engine lives in the shippable Unity package at
+    unity/Assets/SafeSweep/Core. This project compiles those exact files so the
+    code that is unit tested is the code that ships: there is no second copy.
+
+    TargetFramework/LangVersion are pinned to what Unity 2019.4 supports, which
+    turns "is this Unity compatible?" into a compile error rather than a
+    surprise during Asset Store review.
+  -->
+  <PropertyGroup>
+    <TargetFramework>netstandard2.0</TargetFramework>
+    <LangVersion>7.3</LangVersion>
+    <AssemblyName>SafeSweep.Core</AssemblyName>
+    <RootNamespace>SafeSweep.Core</RootNamespace>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <WarningLevel>4</WarningLevel>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="../../unity/Assets/SafeSweep/Core/**/*.cs" />
+  </ItemGroup>
+
+</Project>
